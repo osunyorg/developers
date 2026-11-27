@@ -9,7 +9,7 @@ On peut soit utiliser OVH comme registrar, pour faire pointer son nom de domaine
 
 ## OVH comme registrar
 
-Il faut faire un pointage CNAME 
+Il faut faire un pointage CNAME
 
 ```DNS
 www IN CNAME production.osuny.site.
@@ -22,7 +22,7 @@ RedirectPermanent / https://www.VOTRE-DOMAINE.org/
 ```
 
 
-## OVH comme hébergeur 
+## OVH comme hébergeur
 
 Trouver les informations de connexion dans l'interface OVH
 
@@ -43,10 +43,10 @@ Les valeurs entre crochets sont indicatives, à remplacer par les vraies valeurs
 - `FTP_LOCAL_DIR` : `./public/`
 - `FTP_SERVER_DIR` : `/home/[nom du répertoire]/www/`
 
-Créer l'action automatisée dans le fichier `.github/workflows/deploy.yml`
+Créer l'action automatisée dans le fichier `.github/workflows/ovh.yml`
 
-```yaml
-name: FTP deployment
+```yaml {filename=".github/workflows/ovh.yml"}
+name: ovh
 
 on:
   push:
@@ -54,53 +54,51 @@ on:
       - main
 jobs:
   deploy:
+    name: Compilation du site Hugo et déploiement FTP OVH
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v3
+      - name: Récupération des données
+        uses: actions/checkout@v6
         with:
           submodules: true
-          fetch-depth: 1
 
-      - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v2
+      - name: Installation de Node
+        uses: actions/setup-node@v6
         with:
-          hugo-version: '0.145.0'
-          extended: true
-
-      - name: Setup Node
-        uses: actions/setup-node@v3
-        with:
-          node-version: '16'
+          node-version: 'lts/*'
           cache: 'yarn'
 
-      - name: Install JS dependencies
+      - name: Installation des dépendances JavaScript
         run: yarn install --frozen-lockfile
 
-      - name: Build
-        run: hugo -e production --minify
+      - name: Installation de Hugo
+        uses: noesya/actions-hugo@release
+        with:
+          hugo-version: '0.165.0'
+          extended: true
 
-      - name: SFTP Deploy
+      - name: Compilation du site
+        run: yarn osuny build
+
+      - name: Déploiement FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.4
         with:
           server: ${{ secrets.FTP_HOSTNAME }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          port: ${{ secrets.FTP_PORT }}
           local-dir: ${{ secrets.FTP_LOCAL_DIR }}
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
 
-      - name: Notification Slack en cas d'échec
-        uses: ravsamhq/notify-slack-action@2.3.0
-        if: always()
-        with:
-          status: ${{ job.status }}
-          notify_when: "failure"
-          notification_title: ""
+      - name: Notification Slack en cas d'échecs
+        uses: rtCamp/action-slack-notify@v2
+        if: failure()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_TITLE: 'Problem on repo ${{ github.event.repository.name }}'
+          SLACK_COLOR: '#FF0000'
 ```
 
 ### Méthode SSH
@@ -122,64 +120,62 @@ Aller sur GitHub, dans "Settings", "Secrets and variables", "Actions", puis dans
 - `SSH_USER` : `[nom de l'utilisateur]`
 - `SSH_WORKDIR` : `/home/[nom du répertoire]/www`
 
-Créer l'action automatisée dans le fichier `.github/workflows/deploy.yml`
+Créer l'action automatisée dans le fichier `.github/workflows/ovh.yml`
 
-```yaml
-name: SSH Deployment
+```yaml {filename=".github/workflows/ovh.yml"}
+name: ovh
 
 on:
   push:
-    branches:
-      - main  # Set a branch to deploy
+    branches: [ "main" ]
 jobs:
   deploy:
+    name: Compilation du site Hugo et déploiement SSH OVH
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v3
+      - name: Récupération des données
+        uses: actions/checkout@v6
         with:
-          submodules: true  # Fetch Hugo themes (true OR recursive)
-          fetch-depth: 1    # Fetch all history for .GitInfo and .Lastmod
+          submodules: true
 
-      - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v2
-        with:
-          hugo-version: '0.145.0'
-          extended: true
-
-      - name: Setup Node
-        uses: actions/setup-node@v3
+      - name: Installation de Node
+        uses: actions/setup-node@v6
         with:
           node-version: 'lts/*'
           cache: 'yarn'
 
-      - name: Install JS dependencies
-        run: yarn install --frozen-lockfile
+      - name: Installation des dépendances JavaScript
+        run: yarn install
 
-      - name: Build
-        run: hugo -e production --minify
+      - name: Installation de Hugo
+        uses: noesya/actions-hugo@release
+        with:
+          hugo-version: '0.165.0'
+          extended: true
 
-      - name: Install SSH Key
+      - name: Compilation du site
+        run: yarn osuny build
+
+      - name: Installation de la clé SSH
         uses: shimataro/ssh-key-action@v2
         with:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           known_hosts: 'just-a-placeholder-so-we-dont-get-errors'
 
-      - name: Adding Known Hosts
+      - name: Ajout dans les hôtes SSH connus
         run: ssh-keyscan -p ${{ secrets.SSH_PORT }} -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
 
-      - name: Deploy with rsync
+      - name: Déploiement rsync
         run: rsync -avz --delete -e "ssh -p ${{ secrets.SSH_PORT }}" ./public/ ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.SSH_WORKDIR }}/
 
       - name: Notification Slack en cas d'échecs
-        uses: ravsamhq/notify-slack-action@2.3.0
-        if: always()
-        with:
-          status: ${{ job.status }}
-          notify_when: "failure"
-          notification_title: ""
+        uses: rtCamp/action-slack-notify@v2
+        if: failure()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_TITLE: 'Problem on repo ${{ github.event.repository.name }}'
+          SLACK_COLOR: '#FF0000'
 ```

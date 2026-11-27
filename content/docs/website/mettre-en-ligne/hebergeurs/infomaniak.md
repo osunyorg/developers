@@ -43,11 +43,11 @@ Ensuite, le script demande un mot de passe.
 On peut ne pas en mettre, puis confirmer l'absence.
 
 
-Cela génère une clé à l'endroit où l'on exécute le script, sous la forme de 2 fichiers (clé publique + clé privée). 
+Cela génère une clé à l'endroit où l'on exécute le script, sous la forme de 2 fichiers (clé publique + clé privée).
 Peu importe ce qu'on en fait, du moment que les fichiers restent confidentiels.
 
 
-Puis il faut l'envoyer sur le serveur afin de l'ajouter aux clés autorisées avec : 
+Puis il faut l'envoyer sur le serveur afin de l'ajouter aux clés autorisées avec :
 ```bash {filename="Description de la commande"}
 ssh-copy-id -i [KEY_NAME] [SSH_USER]@[SSH_HOST]
 ```
@@ -80,7 +80,7 @@ Aller sur GitHub, dans "Settings", "Secrets and variables", "Actions", puis dans
 | SSH_HOST | serveur hôte ci-dessus | server.com |
 | SSH_PORT | Numéro de port | 22 |
 | SSH_PRIVATE_KEY | la clé privée SSH | exemple ci-dessous |
-| SSH_USER | nom de l'utilisateur ci-dessus | username | 
+| SSH_USER | nom de l'utilisateur ci-dessus | username |
 | SSH_WORKDIR | Chemin sur le serveur | /web ou /sites/nomdusite |
 
 Le SSH_PRIVATE_KEY est le contenu de la clé privée (le fichier sans l'extension `.pub`).
@@ -103,63 +103,61 @@ YWwBAg==
 Créer l'action automatisée dans le référentiel Git du site.
 
 ```yaml {filename=".github/workflows/infomaniak.yml"}
-name: Infomaniak
+name: infomaniak
 
 on:
   push:
-    branches:
-      - main  # Set a branch to deploy
+    branches: [ "main" ]
 jobs:
   deploy:
+    name: Compilation du site Hugo et déploiement SSH Infomaniak
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}
-      cancel-in-progress: false # Can cause difficulties to publish when lots of changes are done
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v3
+      - name: Récupération des données
+        uses: actions/checkout@v6
         with:
-          submodules: true  # Fetch Hugo themes (true OR recursive)
-          fetch-depth: 1    # Fetch all history for .GitInfo and .Lastmod
+          submodules: true
 
-      - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v2
-        with:
-          hugo-version: '0.145.0'
-          extended: true
-
-      - name: Setup Node
-        uses: actions/setup-node@v3
+      - name: Installation de Node
+        uses: actions/setup-node@v6
         with:
           node-version: 'lts/*'
           cache: 'yarn'
 
-      - name: Install JS dependencies
-        run: yarn install --frozen-lockfile
+      - name: Installation des dépendances JavaScript
+        run: yarn install
 
-      - name: Build
+      - name: Installation de Hugo
+        uses: noesya/actions-hugo@release
+        with:
+          hugo-version: '0.165.0'
+          extended: true
+
+      - name: Compilation du site
         run: yarn osuny build
 
-      - name: Install SSH Key
+      - name: Installation de la clé SSH
         uses: shimataro/ssh-key-action@v2
         with:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           known_hosts: 'just-a-placeholder-so-we-dont-get-errors'
 
-      - name: Adding Known Hosts
+      - name: Ajout dans les hôtes SSH connus
         run: ssh-keyscan -p ${{ secrets.SSH_PORT }} -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
 
-      - name: Deploy with rsync
+      - name: Déploiement rsync
         run: rsync -avz --delete -e "ssh -p ${{ secrets.SSH_PORT }}" ./public/ ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.SSH_WORKDIR }}/
 
       - name: Notification Slack en cas d'échecs
-        uses: ravsamhq/notify-slack-action@2.3.0
-        if: always()
-        with:
-          status: ${{ job.status }}
-          notify_when: "failure"
-          notification_title: ""
+        uses: rtCamp/action-slack-notify@v2
+        if: failure()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_TITLE: 'Problem on repo ${{ github.event.repository.name }}'
+          SLACK_COLOR: '#FF0000'
 ```
 
 ## Déploiement en FTP
@@ -187,7 +185,7 @@ Le chemin des fichiers compilés se situe sur l'instance Ubuntu déployée par G
 Créer l'action automatisée dans le référentiel Git du site.
 
 ```yaml {filename=".github/workflows/infomaniak.yml"}
-name: Infomaniak
+name: infomaniak
 
 on:
   push:
@@ -195,35 +193,36 @@ on:
       - main
 jobs:
   deploy:
+    name: Compilation du site Hugo et déploiement FTP Infomaniak
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v3
+      - name: Récupération des données
+        uses: actions/checkout@v6
         with:
           submodules: true
-          fetch-depth: 1
 
-      - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v2
-        with:
-          hugo-version: '0.145.0'
-          extended: true
-
-      - name: Setup Node
-        uses: actions/setup-node@v3
+      - name: Installation de Node
+        uses: actions/setup-node@v6
         with:
           node-version: 'lts/*'
           cache: 'yarn'
 
-      - name: Install JS dependencies
+      - name: Installation des dépendances JavaScript
         run: yarn install --frozen-lockfile
 
-      - name: Build
-        run: hugo -e production --minify
+      - name: Installation de Hugo
+        uses: noesya/actions-hugo@release
+        with:
+          hugo-version: '0.165.0'
+          extended: true
 
-      - name: SFTP Deploy
+      - name: Compilation du site
+        run: yarn osuny build
+
+      - name: Déploiement FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.4
         with:
           server: ${{ secrets.FTP_HOSTNAME }}
@@ -232,20 +231,18 @@ jobs:
           local-dir: ${{ secrets.FTP_LOCAL_DIR }}
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
 
-      - name: Notification Slack en cas d'échec
-        uses: ravsamhq/notify-slack-action@2.3.0
-        if: always()
-        with:
-          status: ${{ job.status }}
-          notify_when: "failure"
-          notification_title: ""
+      - name: Notification Slack en cas d'échecs
+        uses: rtCamp/action-slack-notify@v2
+        if: failure()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_TITLE: 'Problem on repo ${{ github.event.repository.name }}'
+          SLACK_COLOR: '#FF0000'
 ```
 
 ## Certificat SSL
 
-Pour avoir une connexion sécurisée en HTTPS, il vous faudra commander un certificat SSL. 
+Pour avoir une connexion sécurisée en HTTPS, il vous faudra commander un certificat SSL.
 Aller dans la partie Domaines et sélectionner votre nom de domaine.
 
 Aller ensuite dans "Commander un certificat SSL"
