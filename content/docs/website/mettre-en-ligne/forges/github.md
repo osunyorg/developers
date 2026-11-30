@@ -20,64 +20,63 @@ Aller sur GitHub, dans "Settings", "Secrets and variables", "Actions", puis dans
 
 Créer l'action automatisée dans le fichier `.github/workflows/deploy.yml`
 
-```yaml
-name: SSH Deployment
+```yaml {filename=".github/workflows/deploy.yml"}
+name: ssh
 
 on:
   push:
-    branches:
-      - main  # Set a branch to deploy
+    branches: [ main ]
+
 jobs:
   deploy:
+    name: Compilation du site Hugo et déploiement SSH
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v3
+      - name: Récupération des données
+        uses: actions/checkout@v6
         with:
-          submodules: true  # Fetch Hugo themes (true OR recursive)
-          fetch-depth: 1    # Fetch all history for .GitInfo and .Lastmod
+          submodules: true
 
-      - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v2
-        with:
-          hugo-version: '0.159.2'
-          extended: true
-
-      - name: Setup Node
-        uses: actions/setup-node@v3
+      - name: Installation de Node
+        uses: actions/setup-node@v6
         with:
           node-version: 'lts/*'
           cache: 'yarn'
 
-      - name: Install JS dependencies
+      - name: Installation des dépendances JavaScript
         run: yarn install --frozen-lockfile
 
-      - name: Build
+      - name: Installation de Hugo
+        uses: noesya/actions-hugo@release
+        with:
+          hugo-version: '0.169.0'
+          extended: true
+
+      - name: Compilation du site
         run: yarn osuny build
 
-      - name: Install SSH Key
+      - name: Installation de la clé SSH
         uses: shimataro/ssh-key-action@v2
         with:
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           known_hosts: 'just-a-placeholder-so-we-dont-get-errors'
 
-      - name: Adding Known Hosts
+      - name: Ajout dans les hôtes SSH connus
         run: ssh-keyscan -p ${{ secrets.SSH_PORT }} -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
 
-      - name: Deploy with rsync
+      - name: Déploiement rsync
         run: rsync -avz --delete -e "ssh -p ${{ secrets.SSH_PORT }}" ./public/ ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.SSH_WORKDIR }}/
 
       - name: Notification Slack en cas d'échecs
-        uses: ravsamhq/notify-slack-action@2.3.0
-        if: always()
-        with:
-          status: ${{ job.status }}
-          notify_when: "failure"
-          notification_title: ""
+        uses: rtCamp/action-slack-notify@v2
+        if: failure()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_TITLE: 'Problem on repo ${{ github.event.repository.name }}'
+          SLACK_COLOR: '#FF0000'
 ```
 
 ## FTP
@@ -98,41 +97,42 @@ Aller sur GitHub, dans "Settings", "Secrets and variables", "Actions", puis dans
 
 Créer l'action automatisée dans le fichier `.github/workflows/deploy.yml`
 
-```yaml
-name: FTP deployment
+```yaml {filename=".github/workflows/deploy.yml"}
+name: ftp
 
 on:
   push:
-    branches:
-      - main
+    branches: [ main ]
+
 jobs:
   deploy:
+    name: Compilation du site Hugo et déploiement FTP
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v3
+      - name: Récupération des données
+        uses: actions/checkout@v6
         with:
           submodules: true
-          fetch-depth: 1
 
-      - name: Setup Hugo
-        uses: peaceiris/actions-hugo@v2
-        with:
-          hugo-version: '0.159.2'
-          extended: true
-
-      - name: Setup Node
-        uses: actions/setup-node@v3
+      - name: Installation de Node
+        uses: actions/setup-node@v6
         with:
           node-version: 'lts/*'
           cache: 'yarn'
 
-      - name: Install JS dependencies
+      - name: Installation des dépendances JavaScript
         run: yarn install --frozen-lockfile
 
-      - name: Build
+      - name: Installation de Hugo
+        uses: noesya/actions-hugo@release
+        with:
+          hugo-version: '0.169.0'
+          extended: true
+
+      - name: Compilation du site
         run: yarn osuny build
 
       - name: SFTP Deploy
@@ -144,13 +144,11 @@ jobs:
           local-dir: ${{ secrets.FTP_LOCAL_DIR }}
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
 
-      - name: Notification Slack en cas d'échec
-        uses: ravsamhq/notify-slack-action@2.3.0
-        if: always()
-        with:
-          status: ${{ job.status }}
-          notify_when: "failure"
-          notification_title: ""
+      - name: Notification Slack en cas d'échecs
+        uses: rtCamp/action-slack-notify@v2
+        if: failure()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_TITLE: 'Problem on repo ${{ github.event.repository.name }}'
+          SLACK_COLOR: '#FF0000'
 ```

@@ -16,7 +16,7 @@ Le pointage se fait toujours vers `production.osuny.site.` (avec le point à la 
   Si une attaque en déni de service (DoS) bloquait tous les sites, nous pourrions déployer une solution de repli en changeant le pointage DNS, à la fois au niveau de Deuxfleurs et au niveau de noesya.
 {{< /callout >}}
 
-### Sans www 
+### Sans www
 
 Cela concerne le domaine nu, appelé aussi apex.
 
@@ -27,7 +27,7 @@ www IN ALIAS production.osuny.site.
 ```
 
 ### Avec www
-  
+
 Cela concerne aussi tout autre sous-domaine que www.
 
 Si le domaine que vous avez choisi est un sous-domaine (ex: www.monsite.fr), vous devrez créer un `CNAME` vers `production.osuny.site.`.
@@ -78,19 +78,6 @@ Cette partie de la documentation est obsolète parce que tout est généré auto
 
 Pour publier chez Deuxfleurs, il faut utiliser une action GitHub, c’est à dire une tâche qui va s’exécuter à chaque modification du site.
 
-#### URL cible
-
-Aller dans votre repository GitHub contenant votre site web. Naviguez jusqu'au fichier `config/_default/config.yaml` puis modifiez-le pour rajouter la section dédiée au déploiement.
-
-```yaml
-deployment:
-  targets:
-    - name: "production"
-      URL: "s3://<votre ID de site web>?endpoint=garage.deuxfleurs.fr&s3ForcePathStyle=true&region=garage"
-```
-
-*Pensez bien à modifier `<votre ID de site web>` par l'ID noté précédemment dans l'ajout du site au Guichet*
-
 #### Identifiants
 
 Aller sur GitHub, dans "Settings", "Secrets and variables", "Actions", puis dans l'onglet "Secrets", définissez les *repository secrets* suivants.
@@ -99,10 +86,12 @@ Aller sur GitHub, dans "Settings", "Secrets and variables", "Actions", puis dans
 
 #### Action GitHub
 
-Créer l'action automatisée dans le fichier `.github/workflows/deploy.yml`
+Créer l'action automatisée dans le fichier `.github/workflows/deuxfleurs.yml`
 
-```yaml
-name: Déploiement Garage
+*Pensez bien à modifier `<votre ID de site web>` à l'étape « Déploiement Garage » par l'ID noté précédemment dans l'ajout du site au Guichet*
+
+```yaml {filename=".github/workflows/deuxfleurs.yml"}
+name: deuxfleurs
 
 on:
   push:
@@ -110,46 +99,43 @@ on:
 
 jobs:
   build_and_deploy:
-    name: Compilation du site Hugo et déploiement Deux fleurs
+    name: Compilation du site Hugo et déploiement Deuxfleurs
     runs-on: ubuntu-latest
     steps:
+      - name: Récupération des données
+        uses: actions/checkout@v6
+        with:
+          submodules: true
 
-    - name: Récupération des données
-      uses: actions/checkout@v3
-      with:
-        submodules: true
+      - name: Installation de Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 'lts/*'
+          cache: 'yarn'
 
-    - name: Installation de Node
-      uses: actions/setup-node@v3
-      with:
-        node-version: 'lts/*'
-        cache: 'yarn'
+      - name: Installation des dépendances JavaScript
+        run: yarn install
 
-    - name: Installation des dépendances JavaScript
-      run: yarn install --frozen-lockfile
+      - name: Installation de Hugo
+        uses: noesya/actions-hugo@release
+        with:
+          hugo-version: '0.169.0'
+          extended: true
 
-    - name: Installation de Hugo
-      uses: peaceiris/actions-hugo@v2.6.0
-      with:
-        hugo-version: '0.145.0'
-        extended: true
+      - name: Compilation du site
+        run: yarn osuny build
 
-    - name: Compilation du site
-      run: hugo -e production --minify
+      - name: Déploiement Garage
+        run: npx --yes dxfl deploy <votre ID de site web> public/ --yes
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.DEUXFLEURS_ACCESS_KEY }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.DEUXFLEURS_SECRET }}
 
-    - name: Déploiement Garage
-      run: hugo deploy --force --maxDeletes -1
-      env:
-        AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-        AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-
-    - name: Notification Slack en cas d'échec
-      uses: ravsamhq/notify-slack-action@2.3.0
-      if: always()
-      with:
-        status: ${{ job.status }}
-        notify_when: "failure"
-        notification_title: ""
-      env:
-        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+      - name: Notification Slack en cas d'échecs
+        uses: rtCamp/action-slack-notify@v2
+        if: failure()
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+          SLACK_TITLE: 'Problem on repo ${{ github.event.repository.name }}'
+          SLACK_COLOR: '#FF0000'
 ```
