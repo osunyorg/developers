@@ -77,7 +77,7 @@ jobs:
       - name: Installation de Hugo
         uses: noesya/actions-hugo@release
         with:
-          hugo-version: '0.165.0'
+          hugo-version: '0.169.0'
           extended: true
 
       - name: Compilation du site
@@ -153,7 +153,7 @@ jobs:
       - name: Installation de Hugo
         uses: noesya/actions-hugo@release
         with:
-          hugo-version: '0.165.0'
+          hugo-version: '0.169.0'
           extended: true
 
       - name: Compilation du site
