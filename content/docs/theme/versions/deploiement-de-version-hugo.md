@@ -66,8 +66,18 @@ Les sites qui bénéficient d'une maintenance facturée doivent être vérifiés
 
 Informer les usagers que le déploiement est terminé.
 
-### Modifier les versions des sites (hors deuxfleurs)
 
-[Recherche github](https://github.com/search?q=org%3Aosunyorg+0.161.1+NOT+path%3A.github%2Fworkflows%2Fdeuxfleurs.yml+AND+NOT+path%3Anetlify.toml&type=code)
+### Modifier la version hugo des déploiements
 
+Sur l'instance [osuny](https://github.com/osunyorg/admin) mettre à jour les versions de : 
+- deuxfleurs
+- nodc
+- netlify
 
+{{< callout type="warning" >}}
+Il faut également mettre à jour la version de Kelmscott
+{{</ callout >}}
+
+#### Modification des déploiements manuels
+
+Dans l'espace server de l'instance, vérifier les sites en production déployés sur Apache et Nginx.
